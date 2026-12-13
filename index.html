@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>法庭攻防模擬 Courtroom Simulator｜證據、陪審員信念更新與裁決機率</title>
+<style>
+:root{--bg:#14110d;--panel:#201a13;--panel2:#2b2318;--ink:#f4ecdd;--mut:#bfae94;--acc:#e0b45c;--acc2:#7fc97f;--acc3:#7fb2e0;--bad:#e07a6b;--line:#463823}
+*{box-sizing:border-box}html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;line-height:1.55}
+header{padding:20px 16px 6px;max-width:1180px;margin:0 auto}
+h1{font-size:clamp(22px,4.5vw,34px);margin:0 0 4px}.sub{color:var(--mut);margin:0;font-size:15px}
+.warn{background:#3d1f16;border:1.5px solid var(--bad);color:#ffd9d2;border-radius:12px;padding:12px 14px;margin:12px 0;font-size:15px}
+main{max-width:1180px;margin:0 auto;padding:10px 16px 24px;display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:920px){main{grid-template-columns:minmax(0,1fr) 350px}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:17px;margin:0 0 8px}.card h3{font-size:15px;margin:14px 0 6px}
+canvas{display:block;width:100%;height:auto;border-radius:10px;background:#191410}#beliefChart{aspect-ratio:16/7}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 2px}
+button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 14px;font-size:15px;cursor:pointer;min-height:42px}
+button:hover:not(:disabled){border-color:var(--acc)}button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--acc);color:#2a1e05;border-color:var(--acc);font-weight:700}
+button[aria-pressed="true"]{background:var(--acc2);color:#12260f;border-color:var(--acc2);font-weight:700}
+label.ctl{display:block;font-size:14px;color:var(--mut);margin:12px 0 2px}
+label.ctl b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.ev{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:640px){.ev{grid-template-columns:1fr 1fr}}
+.evcard{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:11px}
+.evcard h4{margin:0 0 4px;font-size:15px}.evcard p{margin:0 0 8px;font-size:13.5px;color:var(--mut)}
+.tag{display:inline-block;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:700;margin-right:5px}
+.tag.pro{background:#4a2c1c;color:#ffb59d}.tag.def{background:#1e3448;color:#a9cff2}.tag.done{background:#274a27;color:#b7e6b7}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px;margin-top:10px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:10px}
+.stat .k{font-size:12.5px;color:var(--mut)}.stat .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.note{font-size:13.5px;color:var(--mut)}.note b{color:var(--ink)}
+.meter{height:22px;background:linear-gradient(90deg,#7fb2e0,#e0b45c,#e07a6b);border-radius:99px;position:relative;margin:8px 0 4px}
+.meter i{position:absolute;top:-4px;width:4px;height:30px;background:#fff;border-radius:2px;box-shadow:0 0 0 1.5px #000}
+.jurors{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.juror{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px;font-size:12.5px}
+.juror .bar{height:8px;background:#171208;border-radius:99px;overflow:hidden;margin:4px 0}
+.juror .bar i{display:block;height:100%;background:var(--acc)}
+ol#log{font-size:13.5px;color:var(--mut);padding-left:20px;margin:6px 0}ol#log li{margin:3px 0}
+footer{max-width:1180px;margin:0 auto;padding:0 16px 28px;color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>⚖️ 法庭攻防模擬 Courtroom Simulator</h1>
+<p class="sub">虛構案件《失竊的古董懷錶》：你是檢方，依序出示證據、應對異議、做結辯，看 12 位陪審員的「有罪信念」如何以貝氏方式更新。</p>
+<div class="warn"><strong>⚠️ 重要免責聲明：</strong>本頁是<strong>虛構的教育模擬</strong>（fictional educational simulation），<strong>不是法律諮詢、不是法律意見（NOT legal advice）</strong>，案件、人物、證據與機率全屬虛構；真實法院的程序、證據規則與裁判方式與此大不相同（尤其台灣採職業法官審判、無陪審團），請勿以本模擬理解或處理任何真實案件。</div>
+</header>
+<main>
+<section class="card">
+<h2>📁 案件：古董店懷錶失竊案（虛構）</h2>
+<p class="note">被告阿哲被控深夜潛入古董店竊走一只百年懷錶。檢方主張監視器、指紋與贓物去向構成證據鏈；辯方主張被告當晚另有不在場證明、指紋來自白天合法到店。陪審員起始信念（先驗）約 30% 有罪，定罪門檻以「超越合理懷疑」示意為信念 &gt; 85%。</p>
+<h3>第一階段：出示證據（每項只能出示一次）</h3>
+<div class="ev" id="evList"></div>
+<h3>信念走勢（12 位陪審員平均）</h3>
+<canvas id="beliefChart" width="960" height="420" aria-label="陪審員平均信念走勢圖"></canvas>
+<div class="stats" id="stats"></div>
+<h3>裁決機率（有罪）</h3>
+<div class="meter"><i id="meterPin" style="left:0%"></i></div>
+<p class="note" id="verdictText"></p>
+<div class="row">
+<button id="btnVerdict" class="primary">🔨 宣布裁決（依目前機率抽樣）</button>
+<button id="btnReset">↺ 重新開庭</button>
+</div>
+<p class="note" id="outcome"></p>
+</section>
+<aside>
+<section class="card">
+<h2>🧑‍⚖️ 陪審員信念（有罪機率）</h2>
+<div class="jurors" id="jurors"></div>
+<p class="note">每位陪審員先驗與「易受影響程度」不同；同一證據對不同人的更新幅度不同（貝氏更新 × 個人敏感度，示意）。</p>
+<label class="ctl">關鍵證人可信度（目擊者小美） <b id="vCred"></b></label>
+<input type="range" id="rngCred" min="0" max="100" step="5" value="70">
+<p class="note">可信度只影響「目擊證詞」這項證據的實際權重：可信度 0 時證詞幾乎無效。</p>
+</section>
+<section class="card" style="margin-top:14px">
+<h2>✋ 第二階段：異議攻防</h2>
+<p class="note" id="objPrompt"></p>
+<div class="row" id="objBtns"></div>
+<p class="note" id="objResult"></p>
+</section>
+<section class="card" style="margin-top:14px">
+<h2>🎤 第三階段：結辯策略（擇一）</h2>
+<div class="row" id="closingBtns"></div>
+<p class="note" id="closingResult"></p>
+</section>
+<section class="card" style="margin-top:14px">
+<h2>📜 庭審紀錄</h2>
+<ol id="log"></ol>
+</section>
+</aside>
+</main>
+<footer>
+<p><strong>免責聲明：</strong>本頁為虛構教育模擬（fictional educational simulation），不是法律諮詢或法律意見（NOT legal advice），不反映任何真實法院（包括台灣法院）的程序、證據法則或裁判實務；貝氏更新、似然比與裁決機率皆為教學簡化示意。遇到真實法律問題，請諮詢合格律師或法律扶助機構。</p>
+</footer>
+<script>
+"use strict";
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const sigmoid=x=>1/(1+Math.exp(-x));
+const logit=p=>{p=clamp(p,1e-9,1-1e-9);return Math.log(p/(1-p));};
+const CONVICT_THRESHOLD=0.85;
+/* evidence: logLR>0 favours guilt; reliability 0..1 scales effective logLR */
+const EVIDENCE=[
+ {id:"cctv",side:"pro",name:"監視器畫面",desc:"深夜身影衣著與被告相符，但臉部模糊。",logLR:1.15,reliability:0.75},
+ {id:"fingerprint",side:"pro",name:"櫃檯指紋",desc:"展示櫃上有被告指紋（辯方：白天到店留下）。",logLR:0.85,reliability:0.9},
+ {id:"eyewitness",side:"pro",name:"目擊證詞（小美）",desc:"鄰居稱見被告深夜離開店門口。可信度由滑桿控制。",logLR:1.3,reliability:0.7,witness:true},
+ {id:"pawn",side:"pro",name:"當鋪紀錄",desc:"懷錶隔日在外縣市當鋪出現，登記人化名。",logLR:0.95,reliability:0.8},
+ {id:"dna",side:"pro",name:"門把 DNA",desc:"門把上微量 DNA 與被告相符（量極低）。",logLR:1.5,reliability:0.55},
+ {id:"alibi",side:"def",name:"不在場證明",desc:"朋友作證被告當晚在 20 公里外聚餐，有合照。",logLR:-1.25,reliability:0.7},
+ {id:"receipt",side:"def",name:"白天消費收據",desc:"證明被告白天合法到店，解釋指紋來源。",logLR:-0.7,reliability:0.9},
+ {id:"other",side:"def",name:"另一嫌疑人線索",desc:"前員工有鑰匙且近期財務困難。",logLR:-0.9,reliability:0.6}
+];
+const JUROR_SEED=[.22,.28,.31,.35,.26,.4,.24,.33,.3,.38,.27,.32];
+const JUROR_SENS=[.8,.95,1.1,.9,1.2,.75,1.05,.85,1.15,.95,.8,1.0];
+const OBJECTIONS=[
+ {id:"hearsay",prompt:"辯方對「當鋪老闆轉述化名者外貌」提出傳聞異議。你如何回應？",
+  choices:[{id:"argue",label:"主張例外：證明交易存在",shift:0.22,text:"法官採納你的主張，轉述內容保留，陪審員信念小幅上升（示意）。"},
+           {id:"drop",label:"撤回該段陳述",shift:-0.05,text:"你撤回陳述，避免爭議，影響輕微。"},
+           {id:"push",label:"強硬堅持並質疑辯方動機",shift:-0.28,text:"法官訓斥並指示陪審員忽略，觀感受損，信念下降（示意）。"}]},
+ {id:"leading",prompt:"你詰問辯方證人時被指誘導提問，辯方提出異議。",
+  choices:[{id:"rephrase",label:"改用開放式提問",shift:0.12,text:"你順利重問，證人答案出現矛盾，信念小幅上升。"},
+           {id:"insist",label:"堅持原問法",shift:-0.18,text:"異議成立，問題被刪除，節奏被打斷。"}]},
+ {id:"character",prompt:"辯方想提出被告「平日熱心公益」的品格證據。",
+  choices:[{id:"object",label:"提出異議：與本案無關",shift:0.15,text:"異議成立，品格證據未進入陪審員考量。"},
+           {id:"allow",label:"不異議，展現大度",shift:-0.2,text:"陪審員對被告印象轉佳，信念下降（示意）。"}]}
+];
+const CLOSINGS=[
+ {id:"chain",label:"🔗 證據鏈結辯",shift:0.45,text:"你把監視器、指紋與當鋪紀錄串成完整鏈條（示意效果，證據越多越有效）。",needsEvidence:true},
+ {id:"emotion",label:"💬 情感訴求",shift:0.18,text:"你訴諸店主損失與社區安全，效果溫和但穩定。"},
+ {id:"attack",label:"⚔️ 猛攻辯方證人",shift:-0.1,text:"攻勢過猛，陪審員反感（示意）；若證人可信度低則反而有效。",attack:true}
+];
+function effectiveLogLR(ev,credibility){
+  let r=ev.reliability;
+  if(ev.witness)r*=clamp(credibility,0,1);
+  return ev.logLR*r;
+}
+/* Bayesian update in log-odds space, scaled by juror sensitivity */
+function updateBelief(prior,logLR,sensitivity){
+  return clamp(sigmoid(logit(prior)+logLR*(sensitivity==null?1:sensitivity)),1e-9,1-1e-9);
+}
+function createState(){
+  return {beliefs:JUROR_SEED.slice(),presented:[],credibility:0.7,
+    objectionsDone:{},closing:null,history:[mean(JUROR_SEED)],log:["開庭：12 位陪審員就座，先驗平均信念 "+pct(mean(JUROR_SEED))+"。"]};
+}
+function mean(a){return a.reduce((s,x)=>s+x,0)/a.length;}
+function pct(x){return Math.round(x*100)+"%";}
+function applyShift(st,shift){
+  st.beliefs=st.beliefs.map((b,i)=>updateBelief(b,shift,JUROR_SENS[i]));
+  st.history.push(mean(st.beliefs));return st;
+}
+function presentEvidence(st,id){
+  const ev=EVIDENCE.find(e=>e.id===id);
+  if(!ev||st.presented.includes(id))return null;
+  const llr=effectiveLogLR(ev,st.credibility);
+  st.presented.push(id);applyShift(st,llr);
+  st.log.push("出示證據「"+ev.name+"」（"+(ev.side==="pro"?"檢方":"辯方")+"，有效 logLR "+llr.toFixed(2)+"），平均信念 → "+pct(mean(st.beliefs))+"。");
+  return llr;
+}
+function applyObjection(st,objId,choiceId){
+  const ob=OBJECTIONS.find(o=>o.id===objId);
+  if(!ob||st.objectionsDone[objId])return null;
+  const ch=ob.choices.find(c=>c.id===choiceId);if(!ch)return null;
+  st.objectionsDone[objId]=choiceId;applyShift(st,ch.shift);
+  st.log.push("異議攻防："+ch.label+"（log-odds 位移 "+ch.shift.toFixed(2)+"），平均信念 → "+pct(mean(st.beliefs))+"。");
+  return ch;
+}
+function closingShift(st,closing){
+  let s=closing.shift;
+  if(closing.needsEvidence)s=closing.shift*clamp(st.presented.filter(id=>{
+    const e=EVIDENCE.find(x=>x.id===id);return e&&e.side==="pro";}).length/3,0.25,1.4);
+  if(closing.attack&&st.credibility<0.4)s=0.3;
+  return s;
+}
+function applyClosing(st,id){
+  if(st.closing)return null;
+  const cl=CLOSINGS.find(c=>c.id===id);if(!cl)return null;
+  const s=closingShift(st,cl);st.closing=id;applyShift(st,s);
+  st.log.push("結辯："+cl.label+"（位移 "+s.toFixed(2)+"），平均信念 → "+pct(mean(st.beliefs))+"。");
+  return s;
+}
+/* P(convict): smooth unanimity model — each juror votes guilty w.p. sigmoid((logit(b)-logit(.85))*3); verdict needs all 12 (illustrative) */
+function verdictProbability(beliefs){
+  return beliefs.reduce((p,b)=>p*sigmoid((logit(b)-logit(CONVICT_THRESHOLD))*3),1);
+}
+function jurorVotes(beliefs){return beliefs.filter(b=>b>CONVICT_THRESHOLD).length;}
+let state=createState();
+try{const s=JSON.parse(localStorage.getItem("court-state")||"null");
+  if(s&&Array.isArray(s.beliefs)&&s.beliefs.length===12)state=s;}catch(e){}
+const $=id=>document.getElementById(id);
+function save(){try{localStorage.setItem("court-state",JSON.stringify(state));}catch(e){}}
+function drawChart(){
+  const c=$("beliefChart");if(!c)return;let ctx=null;try{ctx=c.getContext("2d");}catch(e){}
+  if(!ctx)return;const W=c.width,H=c.height;ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle="#463823";ctx.fillStyle="#bfae94";ctx.font="12px system-ui";
+  [0,.25,.5,.75,1].forEach(v=>{const y=20+(1-v)*(H-48);ctx.beginPath();ctx.moveTo(46,y);ctx.lineTo(W-14,y);ctx.stroke();ctx.fillText(Math.round(v*100)+"%",12,y+4);});
+  const y85=20+(1-CONVICT_THRESHOLD)*(H-48);
+  ctx.strokeStyle="#e07a6b";ctx.setLineDash([6,5]);ctx.beginPath();ctx.moveTo(46,y85);ctx.lineTo(W-14,y85);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle="#e07a6b";ctx.fillText("定罪門檻 85%（示意）",W-170,y85-6);
+  const h=state.history,n=Math.max(h.length-1,1);
+  ctx.strokeStyle="#e0b45c";ctx.lineWidth=2.6;ctx.beginPath();
+  h.forEach((v,i)=>{const x=46+i/n*(W-60),y=20+(1-v)*(H-48);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();
+  ctx.fillStyle="#e0b45c";h.forEach((v,i)=>{ctx.beginPath();ctx.arc(46+i/n*(W-60),20+(1-v)*(H-48),3.5,0,7);ctx.fill();});
+}
+function render(){
+  $("rngCred").value=Math.round(state.credibility*100);
+  $("vCred").textContent=pct(state.credibility);
+  $("evList").innerHTML=EVIDENCE.map(ev=>{
+    const done=state.presented.includes(ev.id);
+    return '<div class="evcard"><h4>'+ev.name+'</h4><p>'+ev.desc+'</p>'+
+      '<span class="tag '+(ev.side==="pro"?"pro":"def")+'">'+(ev.side==="pro"?"檢方":"辯方")+'</span>'+
+      '<span class="tag">強度 logLR '+ev.logLR.toFixed(2)+'</span><span class="tag">可靠度 '+pct(ev.reliability)+'</span>'+
+      (done?'<span class="tag done">已出示</span>':"")+
+      '<div class="row"><button data-ev="'+ev.id+'" '+(done?"disabled":"")+">出示此證據</button></div></div>";
+  }).join("");
+  document.querySelectorAll("[data-ev]").forEach(b=>b.addEventListener("click",()=>{
+    presentEvidence(state,b.getAttribute("data-ev"));render();}));
+  $("jurors").innerHTML=state.beliefs.map((b,i)=>
+    '<div class="juror">陪審員 '+(i+1)+'<div class="bar"><i style="width:'+(b*100)+'%"></i></div>'+pct(b)+
+    (b>CONVICT_THRESHOLD?' <b style="color:var(--bad)">傾向有罪</b>':"")+"</div>").join("");
+  const m=mean(state.beliefs),vp=verdictProbability(state.beliefs),votes=jurorVotes(state.beliefs);
+  $("stats").innerHTML=[["平均信念（有罪）",pct(m)],["超過門檻人數",votes+" / 12"],
+    ["已出示證據",state.presented.length+" / "+EVIDENCE.length],["裁決機率（有罪）",pct(vp)]]
+    .map(s=>'<div class="stat"><div class="k">'+s[0]+'</div><div class="v">'+s[1]+"</div></div>").join("");
+  $("meterPin").style.left="calc("+(vp*100)+"% - 2px)";
+  $("verdictText").innerHTML="目前裁決機率（有罪，示意模型）<b>"+pct(vp)+"</b>。注意：平均信念高不等於定罪——一致決模型下，只要一位陪審員仍有合理懷疑，定罪機率就被大幅拉低。";
+  const nextObj=OBJECTIONS.find(o=>!state.objectionsDone[o.id]);
+  if(nextObj){$("objPrompt").textContent=nextObj.prompt;
+    $("objBtns").innerHTML=nextObj.choices.map(c=>'<button data-obj="'+nextObj.id+'" data-choice="'+c.id+'">'+c.label+"</button>").join("");
+    document.querySelectorAll("[data-obj]").forEach(b=>b.addEventListener("click",()=>{
+      const ch=applyObjection(state,b.getAttribute("data-obj"),b.getAttribute("data-choice"));
+      if(ch)$("objResult").textContent=ch.text;render();}));
+  }else{$("objPrompt").textContent="異議攻防已全部完成。";$("objBtns").innerHTML="";}
+  $("closingBtns").innerHTML=CLOSINGS.map(c=>
+    '<button data-closing="'+c.id+'" '+(state.closing?"disabled":"")+
+    ' aria-pressed="'+(state.closing===c.id)+'">'+c.label+"</button>").join("");
+  document.querySelectorAll("[data-closing]").forEach(b=>b.addEventListener("click",()=>{
+    const id=b.getAttribute("data-closing");applyClosing(state,id);
+    $("closingResult").textContent=CLOSINGS.find(c=>c.id===id).text;render();}));
+  $("log").innerHTML=state.log.map(l=>"<li>"+l+"</li>").join("");
+  drawChart();save();
+}
+$("rngCred").addEventListener("input",e=>{state.credibility=Number(e.target.value)/100;render();});
+$("btnReset").addEventListener("click",()=>{state=createState();$("outcome").textContent="";
+  $("objResult").textContent="";$("closingResult").textContent="";render();});
+$("btnVerdict").addEventListener("click",()=>{
+  const vp=verdictProbability(state.beliefs),guilty=Math.random()<vp;
+  $("outcome").innerHTML="🔨 本次抽樣裁決：<b>"+(guilty?"有罪（Guilty）":"無罪／未達一致（Not guilty / hung）")+
+    "</b>（依 "+pct(vp)+" 機率抽樣，純屬模擬示意；重按可再次抽樣觀察隨機性）。";
+  state.log.push("宣布裁決（抽樣）："+(guilty?"有罪":"無罪／未達一致")+"，當時機率 "+pct(vp)+"。");render();
+});
+render();
+window.__app={EVIDENCE,OBJECTIONS,CLOSINGS,JUROR_SEED,JUROR_SENS,CONVICT_THRESHOLD,
+  get state(){return state;},clamp,sigmoid,logit,mean,effectiveLogLR,updateBelief,
+  createState,presentEvidence,applyObjection,applyClosing,closingShift,verdictProbability,jurorVotes,render};
+</script>
+</body>
+</html>
